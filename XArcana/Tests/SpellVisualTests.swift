@@ -147,6 +147,36 @@ final class SpellVisualTests: XCTestCase {
         add(attachment)
     }
 
+    @MainActor
+    func testBothCastingSidesKeepWandTipOnAimAndPatronusBesideTurnedCamera() throws {
+        for side in [CastingSide.left, .right] {
+            let room = GameWorld()
+            room.camera.eulerAngles = SCNVector3(-0.15, Float.pi / 2, 0)
+            room.castingSide = side
+            let wand = WandPresentation(camera: room.camera)
+            wand.updateViewport(size: CGSize(width: 1920, height: 1080))
+            wand.setSide(side)
+            wand.update(aim: CGPoint(x: 0.5, y: 0.5), isDrawing: false)
+            let grip = try XCTUnwrap(room.camera.childNode(withName: "wandPresentation", recursively: true))
+            XCTAssertGreaterThan(grip.position.x * side.rawValue, 0)
+            let tip = room.camera.simdConvertPosition(wand.aimingNode.simdWorldPosition, from: nil)
+            XCTAssertEqual(tip.x, 0, accuracy: 0.001)
+            XCTAssertEqual(tip.y, 0, accuracy: 0.001)
+            XCTAssertEqual(tip.z, -0.85, accuracy: 0.001)
+            room.performRune(.patronus, at: SIMD3(-3, 0, 0))
+            let stag = try XCTUnwrap(room.scene.rootNode.childNode(withName: "Patronus", recursively: false))
+            // Measure horizontal entry in a yaw-only frame because the stag stays on the floor.
+            let right = SIMD3<Float>(0, 0, -1)
+            let offset = stag.simdWorldPosition - room.camera.simdWorldPosition
+            XCTAssertEqual(simd_dot(offset, right), 1.25 * side.rawValue, accuracy: 0.001)
+            XCTAssertEqual(stag.position.y, 0)
+            let renderer = SCNRenderer(device: nil, options: nil)
+            renderer.scene = room.scene
+            renderer.pointOfView = room.camera
+            attachRender(renderer, time: 0, name: "Wand and Patronus from \(side) side")
+        }
+    }
+
     func testNativeSpellPeakRendersAndTransientCleanup() throws {
         for spell in ["lightning", "fireball", "ice", "shield"] {
             let room = GameWorld()

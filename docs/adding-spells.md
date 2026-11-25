@@ -88,7 +88,7 @@ Holding still for about one second charges Shield.
 Only release casts the prepared spell.
 Touch-down starts the held drawing at the current phone aim, without moving the wand to the centre.
 Idle wand swings use a separate melee detector, deal 0.5 damage, and cannot spend mana or recognize a rune.
-Nyan accepts only `nyan nyan` by voice and has no gesture mapping.
+Nyan accepts `nyan` or `nyan nyan` by voice and has no gesture mapping.
 The in-game spell guide omits Nyan, demon, Alan, and Albert.
 
 ## Preserve survival rules
@@ -111,7 +111,7 @@ Fireball shares 5 total damage across a 3-metre blast, weighted toward victims n
 Preserve fractional zombie HP when distributing that damage.
 Shield costs 20 MP, starts with 20 shield HP, has no expiry, and has a ten-second cooldown.
 Neither duplicate casting nor a stage transition refills an active shield.
-The winged devil flies, and Patronus follows a curved run from the lower-right foreground.
+The winged devil flies, and Patronus follows a curved run from the selected wand side of the foreground.
 Patronus applies a fifteen-second slow and then vanishes.
 
 ## Verify the change

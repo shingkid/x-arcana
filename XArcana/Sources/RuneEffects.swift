@@ -213,7 +213,9 @@ enum RuneEffects {
     }
 
     @discardableResult
-    static func patronus(in scene: SCNScene, at target: SIMD3<Float>, from camera: SCNNode) -> SCNNode? {
+    static func patronus(
+        in scene: SCNScene, at target: SIMD3<Float>, from camera: SCNNode, side: CastingSide = .right
+    ) -> SCNNode? {
         guard let stag = summonModel(named: "Stag") else { return nil }
         let guardian = SCNNode()
         guardian.name = "Patronus"
@@ -223,7 +225,7 @@ enum RuneEffects {
         forward = simd_length_squared(forward) > 0.001 ? simd_normalize(forward) : SIMD3(0, 0, -1)
         let right = SIMD3<Float>(-forward.z, 0, forward.x)
         // Enter beside the player instead of materializing in the enemy cluster.
-        var entry = camera.simdWorldPosition + right * 1.25 + forward * 1.65
+        var entry = camera.simdWorldPosition + right * (1.25 * side.rawValue) + forward * 1.65
         entry.y = 0
         guardian.simdWorldPosition = entry
         let direction = target - entry

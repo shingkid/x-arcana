@@ -91,14 +91,16 @@ Holding starts the drawing where the phone currently aims, without moving the wa
 | V | Ice cone, 2 damage and a six-second slow | 15 |
 | Still hold for about one second, then release | 20 shield HP, lasting until absorbed; ten-second cooldown | 20 |
 | Star only | Winged devil for up to five seconds; disappears when mana runs out | 20 per second |
-| Say **nyan nyan** | 27-second curse on current zombies; requires 20 defeats per use | 80 |
+| Say **nyan** (or **nyan nyan**) | 27-second curse on current zombies; requires 20 defeats per use | 80 |
 | **Albert** | Large ally with a body slam | 30 |
 | **Alan** | Ally with a badminton racket | 25 |
-| **Patronus** or **Expecto Patronum** | Curved run from the lower-right foreground, fifteen-second slow, then vanish | 30 |
+| **Patronus** or **Expecto Patronum** | Curved run from the selected wand side, fifteen-second slow, then vanish | 30 |
 | **Lumos** | Room lighting | 0 |
 | **Revelio** | Hidden writing | 0 |
 
 Say **shoot** to select the bow, then tap to fire a free arrow.
+Use **Hand: Left** or **Hand: Right** in the Mac toolbar to select the wand and Patronus entry side.
+This setting persists between runs and launches.
 Weapon commands change mode without attacking.
 Alan and Albert can fight together.
 The demon and Patronus each require the other physical allies to leave.
@@ -142,7 +144,7 @@ A disconnected controller pauses combat, regeneration, and status timers.
 - No head tracking: check the direct USB-C cable, helper process, and sensor status.
 - Dark AR: remove the light shield and distinguish the Mac output from the optical view through the lenses.
 - Unexpected mana refill: check whether a new stage has begun.
-- Nyan: say **nyan nyan**; drawing W does not invoke it.
+- Nyan: say **nyan** or **nyan nyan**; drawing W does not invoke it.
 - Missing asset: check the game's error message, environment configuration, and asset manifest.
 
 Use [architecture](docs/architecture.md), [adding spells](docs/adding-spells.md), and [environments](docs/environments.md) for development.

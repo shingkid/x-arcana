@@ -65,7 +65,11 @@ Shield health absorbs damage before player health and has no duration.
 A shield starts with 20 HP, costs 20 MP, and has a ten-second cooldown.
 An active shield cannot be recast for a refill, and stage transitions do not refill it.
 The devil is a winged flying ally.
-Patronus runs on a curved path from the lower-right foreground, applies a fifteen-second slow, then vanishes.
+The wand grip and Patronus entry share the selected casting side.
+The Mac toolbar selects left or right explicitly and saves the choice locally.
+Changing the hand cancels a held rune before updating the grip.
+Aiming, restart, and controller reconnection preserve the setting.
+Patronus runs on a curved path from that side of the foreground, applies a fifteen-second slow, then vanishes.
 Idle wand motion triggers a short-range melee contact through the same authoritative combat state.
 Held drawing, setup, countdowns, pauses, and weapon changes suppress or reset melee recognition.
 An incompatible summon removes existing allies only after availability and mana checks pass.

@@ -341,6 +341,70 @@ final class HostInputTests: XCTestCase {
         }
     }
 
+    func testLeftHandSettingMovesWandGripAndVoicePatronusToTheLeft() throws {
+        let game = host()
+        defer { game.stop() }
+        game.setCastingSide(.left)
+        game.receive(WandInput(kind: .sample, timestamp: 10, yaw: 0.25, pitch: 0))
+        let wand = try XCTUnwrap(game.room.camera.childNode(withName: "wandPresentation", recursively: true))
+        XCTAssertLessThan(wand.position.x, 0)
+        game.handleVoice(.summonPatronus)
+        let patronus = try XCTUnwrap(game.room.scene.rootNode.childNode(withName: "Patronus", recursively: false))
+        let relative = game.room.camera.simdConvertPosition(patronus.simdWorldPosition, from: nil)
+        XCTAssertEqual(relative.x, -1.25, accuracy: 0.001)
+        XCTAssertEqual(game.runSnapshot.mana, 70)
+    }
+
+    func testHandSettingStaysStableDuringAimingDrawingAndTrackingLoss() throws {
+        let game = host()
+        defer { game.stop() }
+        let wand = try XCTUnwrap(game.room.camera.childNode(withName: "wandPresentation", recursively: true))
+        XCTAssertGreaterThan(wand.position.x, 0)
+        game.setCastingSide(.left)
+        XCTAssertLessThan(wand.position.x, 0)
+        for (index, yaw) in [Float(-0.4), 0.4, 0].enumerated() {
+            game.receive(WandInput(kind: .sample, timestamp: 10.1 + Double(index) * 0.02, yaw: yaw, pitch: 0))
+            XCTAssertLessThan(wand.position.x, 0, "Aiming must not change the selected hand")
+        }
+        game.receive(WandInput(kind: .begin, gesture: 1, timestamp: 11, yaw: 0, pitch: 0))
+        game.receive(WandInput(kind: .sample, gesture: 1, timestamp: 11.1, yaw: 0.4, pitch: 0))
+        XCTAssertLessThan(wand.position.x, 0, "A rune can cross the screen without moving the grip")
+        game.receive(WandInput(kind: .cancel, gesture: 1, timestamp: 11.2))
+        game.receive(WandInput(kind: .sample, timestamp: 11.3))
+        XCTAssertLessThan(wand.position.x, 0)
+        game.receive(WandInput(kind: .sample, timestamp: 12, yaw: 0.25, pitch: 0))
+        XCTAssertLessThan(wand.position.x, 0)
+        game.setCastingSide(.right)
+        XCTAssertGreaterThan(wand.position.x, 0)
+        game.handleVoice(.summonPatronus)
+        let patronus = try XCTUnwrap(game.room.scene.rootNode.childNode(withName: "Patronus", recursively: false))
+        let relative = game.room.camera.simdConvertPosition(patronus.simdWorldPosition, from: nil)
+        XCTAssertEqual(relative.x, 1.25, accuracy: 0.001)
+    }
+
+    func testHandSettingPersistsAndChangingItCancelsHeldRunes() throws {
+        let suite = "XArcana.HandSettingTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let game = Encounter(startsImmediately: true, defaults: defaults)
+        game.start()
+        defer { game.stop() }
+        XCTAssertEqual(game.room.castingSide, .right)
+        game.receive(WandInput(kind: .begin, gesture: 1, timestamp: 10, yaw: 0, pitch: 0))
+        XCTAssertTrue(game.isHolding)
+        game.setCastingSide(.left)
+        XCTAssertFalse(game.isHolding)
+        game.receive(WandInput(kind: .end, gesture: 1, timestamp: 11, yaw: 0, pitch: 0))
+        XCTAssertEqual(game.runSnapshot.mana, 100)
+        game.controllerDisconnected()
+        game.restartRun()
+        XCTAssertEqual(game.room.castingSide, .left)
+        let restored = Encounter(defaults: defaults)
+        XCTAssertEqual(restored.room.castingSide, .left)
+        let wand = try XCTUnwrap(restored.stage.room.camera.childNode(withName: "wandPresentation", recursively: true))
+        XCTAssertLessThan(wand.position.x, 0)
+    }
+
     func testHoldingKeepsTheCurrentWandAimAndStartsInkThere() throws {
         let game = host()
         defer { game.stop() }

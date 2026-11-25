@@ -25,12 +25,15 @@ See the [build and play guide](X%20Arcana%20Build%20Guide.md) for permissions an
 Point the phone at a world or weapon option, tap to select, and double-tap to confirm.
 The first zombie arrives after the three-second countdown.
 In wand mode, hold the screen, draw, and release.
+Use **Hand: Left** or **Hand: Right** in the Mac toolbar to select the wand grip and Patronus entry side.
+The app remembers this setting between runs and launches.
 Wave without touching the screen to strike a nearby zombie for 0.5 damage.
 Draw Z for lightning, O for fire, V for ice, or a star for the demon.
 Hold still for the shield and release after the readiness vibration.
 The shield absorbs 20 damage and stays until depleted.
 It costs 20 MP, has a ten-second cooldown, and does not refill when a new stage begins.
-Say **nyan nyan** to invoke Nyan Cat.
+Say **nyan** to invoke Nyan Cat.
+The longer **nyan nyan** phrase also works.
 Nyan, demon, Alan, and Albert are omitted from the in-game spell guide.
 Say **cast** or **shoot** to switch weapons.
 Tap to fire the bow.

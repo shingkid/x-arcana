@@ -34,26 +34,47 @@ final class SpellCatalogTests: XCTestCase {
         }
     }
 
-    func testAllDeclaredVoiceAliasesParseOnceIncludingPunctuationAndExactNyanPhrase() {
+    func testAllDeclaredVoiceAliasesParseOnceIncludingPunctuationAndNyanPhrases() {
         for alias in SpellCatalog.voiceAliases {
             var parser = VoiceCommandParser()
             let phrase = "Please " + alias.phrase.replacingOccurrences(of: " ", with: ", ") + "!"
             XCTAssertEqual(parser.consume(phrase), [alias.command], alias.phrase)
             XCTAssertTrue(parser.consume(phrase).isEmpty, alias.phrase)
         }
-        for oldPhrase in ["Nyan", "Summon nyan", "Nyan cat"] {
+        for phrase in ["Nyan", "Summon nyan", "Nyan cat", "Nyan nyan!"] {
             var parser = VoiceCommandParser()
-            XCTAssertTrue(parser.consume(oldPhrase).isEmpty)
+            XCTAssertEqual(parser.consume(phrase), [.nyan])
+            XCTAssertTrue(parser.consume(phrase).isEmpty)
         }
         var parser = VoiceCommandParser()
-        XCTAssertEqual(parser.consume("Nyan nyan!"), [.nyan])
+        XCTAssertEqual(parser.consume("Nyan"), [.nyan])
         XCTAssertTrue(parser.consume("Nyan nyan!").isEmpty)
-        XCTAssertEqual(SpellCatalog.nyan.invocation.phrases, ["nyan nyan"])
+        XCTAssertTrue(parser.consume("Nyan nyan!").isEmpty)
+        XCTAssertEqual(SpellCatalog.nyan.invocation.phrases, ["nyan", "nyan nyan"])
         XCTAssertFalse(SpellCatalog.nyan.invocation.hasGesture)
         XCTAssertEqual(VoiceCommand(rawValue: "summonDemon"), .summonDemon)
         XCTAssertEqual(VoiceCommand(rawValue: "summonPatronus"), .summonPatronus)
         XCTAssertEqual(VoiceCommand(rawValue: "cast"), .cast)
         XCTAssertEqual(VoiceCommand(rawValue: "shoot"), .shoot)
+    }
+
+    func testNyanAudioPartialsAndFinalRevisionsConsumeBothAliasWordsOnce() {
+        var parser = VoiceCommandParser()
+        XCTAssertEqual(parser.consume("Nyan", wordTimes: [(NSRange(location: 0, length: 4), 1)]), [.nyan])
+        let doubleWords: [(range: NSRange, start: TimeInterval)] = [
+            (NSRange(location: 0, length: 4), 1), (NSRange(location: 5, length: 4), 1.4),
+        ]
+        XCTAssertTrue(parser.consume("Nyan nyan!", wordTimes: doubleWords).isEmpty)
+        XCTAssertTrue(parser.consume("Nyan nyan!", wordTimes: doubleWords).isEmpty)
+        // A final correction can discard the first word while retaining the second word's audio.
+        XCTAssertTrue(parser.consume("Nyan", wordTimes: [(NSRange(location: 0, length: 4), 1.4)]).isEmpty)
+        XCTAssertEqual(parser.consume("Nyan", wordTimes: [(NSRange(location: 0, length: 4), 3)]), [.nyan])
+
+        var wholePhrase = VoiceCommandParser()
+        XCTAssertEqual(wholePhrase.consume("Nyan nyan!", wordTimes: doubleWords), [.nyan])
+        XCTAssertTrue(wholePhrase.consume("Nyan", wordTimes: [(NSRange(location: 0, length: 4), 1.4)]).isEmpty)
+        var unrelated = VoiceCommandParser()
+        XCTAssertTrue(unrelated.consume("nyancat nyans").isEmpty)
     }
 
     func testSecretSpellsStayOutOfEveryGuideWithoutChangingInvocations() {

@@ -6,6 +6,7 @@ final class GameWorld {
     let scene: SCNScene
     let environment: EnvironmentDefinition
     let camera = SCNNode()
+    var castingSide: CastingSide = .right
     private var environmentNodes: [SCNNode] = []
     private struct RainbowSurface {
         let geometry: SCNGeometry
@@ -305,7 +306,7 @@ final class GameWorld {
         case .lumos:
             RuneEffects.lumos(in: scene, from: camera)
         case .patronus:
-            RuneEffects.patronus(in: scene, at: worldPoint, from: camera)
+            RuneEffects.patronus(in: scene, at: worldPoint, from: camera, side: castingSide)
         case .ice, .shield, .nyan:
             break  // Combat owns these effects and their resource checks.
         case nil:

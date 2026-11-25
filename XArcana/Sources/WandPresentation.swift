@@ -1,11 +1,17 @@
 import SceneKit
 import UIKit
 
+enum CastingSide: Float {
+    case left = -1
+    case right = 1
+}
+
 /// A camera-mounted prop whose luminous tip projects onto the rune's live endpoint.
 @MainActor
 final class WandPresentation {
     enum Mode { case wand, bow }
     private(set) var mode: Mode = .wand
+    private var side: CastingSide = .right
     var aimingNode: SCNNode { mode == .wand ? tip : bowAim }
 
     private let camera: SCNNode
@@ -60,6 +66,13 @@ final class WandPresentation {
         if mode == .bow { resetArrow() }
     }
 
+    func setSide(_ side: CastingSide) {
+        guard self.side != side else { return }
+        resetMelee()
+        self.side = side
+        positionProps()
+    }
+
     func update(aim: CGPoint, isDrawing: Bool) {
         guard aim.x.isFinite, aim.y.isFinite else { return }
         self.aim = aim
@@ -79,11 +92,12 @@ final class WandPresentation {
     func melee() {
         guard mode == .wand else { return }
         resetMelee()
+        let sign = CGFloat(side.rawValue)
         swing.runAction(
             .sequence([
                 .group([
-                    .rotateBy(x: 0.14, y: -0.18, z: 0.55, duration: 0.10),
-                    .moveBy(x: -0.07, y: 0.02, z: -0.04, duration: 0.10),
+                    .rotateBy(x: 0.14, y: -0.18 * sign, z: 0.55 * sign, duration: 0.10),
+                    .moveBy(x: -0.07 * sign, y: 0.02, z: -0.04, duration: 0.10),
                 ]),
                 .group([
                     .rotateTo(x: 0, y: 0, z: 0, duration: 0.24),
@@ -130,7 +144,7 @@ final class WandPresentation {
 
     private func positionProps() {
         let endpoint = cameraPoint(aim, depth: 0.85)
-        let grip = cameraPoint(CGPoint(x: 0.80, y: 1.10), depth: 0.38)
+        let grip = cameraPoint(CGPoint(x: side == .left ? 0.20 : 0.80, y: 1.10), depth: 0.38)
         let direction = endpoint - grip
         let fov = Float(camera.camera?.fieldOfView ?? 74) * .pi / 180
         let apparentScale = tan(fov / 2) / tan(Float(74) * .pi / 360)

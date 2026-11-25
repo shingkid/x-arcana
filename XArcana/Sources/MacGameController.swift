@@ -12,6 +12,7 @@
         private let metricsLabel = UILabel()
         private let movementLabel = UILabel()
         private let walking = UIButton(type: .system)
+        private let castingHand = UIButton(type: .system)
         private let rate = UISegmentedControl(items: ["60 fps", "120 fps"])
         private var connected = false
         private var ready = false
@@ -42,6 +43,7 @@
             connectionLabel.textColor = Palette.paper
             connectionLabel.font = .systemFont(ofSize: 14, weight: .medium)
             connectionLabel.numberOfLines = 2
+            connectionLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             connectionLabel.accessibilityIdentifier = "macConnection"
             bar.addArrangedSubview(connectionLabel)
             let spacer = UIView()
@@ -63,6 +65,14 @@
             walking.addTarget(self, action: #selector(toggleWalking), for: .touchUpInside)
             walking.setContentHuggingPriority(.required, for: .horizontal)
             bar.addArrangedSubview(walking)
+            castingHand.accessibilityIdentifier = "castingHand"
+            castingHand.accessibilityLabel = "Casting hand"
+            castingHand.accessibilityHint = "Select the wand and Patronus entry side."
+            castingHand.showsMenuAsPrimaryAction = true
+            castingHand.setContentHuggingPriority(.required, for: .horizontal)
+            castingHand.setContentCompressionResistancePriority(.required, for: .horizontal)
+            castingHand.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+            bar.addArrangedSubview(castingHand)
             let center = UIButton(type: .system)
             center.setTitle("Center view", for: .normal)
             center.addTarget(self, action: #selector(centerView), for: .touchUpInside)
@@ -122,6 +132,23 @@
             publish()
         }
 
+        private func updateCastingHand() {
+            let selected = encounter.room.castingSide
+            let label = selected == .left ? "Left" : "Right"
+            guard castingHand.accessibilityValue != label else { return }
+            castingHand.setTitle("Hand: \(label)", for: .normal)
+            castingHand.accessibilityValue = label
+            castingHand.menu = UIMenu(
+                children: [CastingSide.left, .right].map { side in
+                    UIAction(
+                        title: side == .left ? "Left hand" : "Right hand",
+                        state: selected == side ? .on : .off
+                    ) { [weak self] _ in
+                        self?.encounter.setCastingSide(side)
+                    }
+                })
+        }
+
         private func readDesktopInput() -> DesktopMovementInput {
             guard let window = view.window, window.isKeyWindow,
                 window.windowScene?.activationState == .foregroundActive,
@@ -142,6 +169,7 @@
         }
 
         private func publish() {
+            updateCastingHand()
             let tracking = encounter.room.trackingMessage
             connectionLabel.text =
                 ready

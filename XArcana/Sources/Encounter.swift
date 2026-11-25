@@ -161,6 +161,16 @@ final class Encounter: NSObject {
         self.recordStore = defaults
         self.initialState = state
         super.init()
+        room.castingSide = defaults?.string(forKey: "XArcana.castingSide") == "left" ? .left : .right
+    }
+
+    func setCastingSide(_ side: CastingSide) {
+        guard side != room.castingSide else { return }
+        cancelDrawing()
+        activeGesture = nil
+        stage.setCastingSide(side)
+        recordStore?.set(side == .left ? "left" : "right", forKey: "XArcana.castingSide")
+        onState?()
     }
 
     /// Input times belong to the controller clock. Never mix them with the Mac simulation clock.

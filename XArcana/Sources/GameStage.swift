@@ -102,6 +102,7 @@ final class GameStage: UIView {
         setupPointer.bounds.size = CGSize(width: 18, height: 18)
         setupPointer.isHidden = true
         addSubview(setupPointer)
+        wand.setSide(room.castingSide)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -203,6 +204,11 @@ final class GameStage: UIView {
         runStart.hover(nil)
     }
 
+    func setCastingSide(_ side: CastingSide) {
+        room.castingSide = side
+        wand.setSide(side)
+    }
+
     func aimWand(angles: SIMD2<Float>?) {
         if setupVisible {
             guard let angles, angles.x.isFinite, angles.y.isFinite else {
@@ -223,7 +229,7 @@ final class GameStage: UIView {
             setupPointer.center = point
             setupPointer.isHidden = false
             runStart.hover(runStart.choice(at: convert(point, to: runStart)))
-        } else if let angles {
+        } else if let angles, angles.x.isFinite, angles.y.isFinite {
             aim = CGPoint(
                 x: min(0.90, max(0.1, 0.5 + CGFloat(angles.x) / 1.1)),
                 y: min(0.85, max(0.15, 0.5 - CGFloat(angles.y) / 1.1)))

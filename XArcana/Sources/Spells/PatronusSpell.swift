@@ -7,7 +7,9 @@ extension SpellCatalog {
         manaCost: 30,
         effect: { context in
             return context.summon(.patronus) {
-                RuneEffects.patronus(in: context.world.scene, at: context.origin, from: context.world.camera)
+                RuneEffects.patronus(
+                    in: context.world.scene, at: context.origin, from: context.world.camera,
+                    side: context.world.castingSide)
             }
         },
         presentation: .effectOwned,

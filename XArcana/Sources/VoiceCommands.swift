@@ -34,12 +34,12 @@ struct VoiceCommandParser {
         for (index, match) in matches.enumerated() {
             if !wordTimes.isEmpty {
                 // Audio timestamps survive revisions to words and punctuation before a command.
-                guard
-                    let start = wordTimes.first(where: { NSIntersectionRange($0.range, match.range).length > 0 })?
-                        .start,
-                    start > consumedAudioStart + 0.05
-                else { continue }
-                consumedAudioStart = start
+                let matchedWords = wordTimes.filter { NSIntersectionRange($0.range, match.range).length > 0 }
+                guard let start = matchedWords.first?.start, let lastStart = matchedWords.last?.start else { continue }
+                let wasConsumed = start <= consumedAudioStart + 0.05
+                // A longer alias can add words to an already-consumed partial result.
+                consumedAudioStart = max(consumedAudioStart, lastStart)
+                if wasConsumed { continue }
             } else if index < consumedCommands {
                 continue
             }
