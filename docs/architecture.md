@@ -80,6 +80,16 @@ Accepted casts trigger animation and sound.
 Rejected casts do not perform the accepted animation.
 Timed music follows simulation duration so pauses and restarts cannot leave it playing.
 
+## Voice feedback
+
+The phone uses Apple's `SFSpeechRecognizer` with the `en-US` locale.
+The catalog supplies canonical phrases and recognition hints.
+`VoiceCommandParser` matches these phrases in partial results and uses audio timestamps to suppress duplicate dispatch.
+Additional Nyan transcription variants require a final result or a partial result that stays unchanged for 700 milliseconds.
+The phone displays a bounded transcript excerpt and the last matched command separately from authoritative cast feedback.
+This feature does not save transcripts or send them to the Mac.
+See [voice recognition](voice-recognition.md) for matching limits and alternative engines.
+
 ## Player movement
 
 The Mac polls Apple's Game Controller keyboard profile only while its window is active.

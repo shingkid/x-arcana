@@ -88,7 +88,10 @@ Holding still for about one second charges Shield.
 Only release casts the prepared spell.
 Touch-down starts the held drawing at the current phone aim, without moving the wand to the centre.
 Idle wand swings use a separate melee detector, deal 0.5 damage, and cannot spend mana or recognize a rune.
-Nyan accepts `nyan` or `nyan nyan` by voice and has no gesture mapping.
+Nyan accepts `nyan`, `nyan nyan`, or `nyan cat` by voice and has no gesture mapping.
+See [voice recognition](voice-recognition.md) for the bounded transcription variants and phone feedback.
+Keep canonical aliases distinct from speculative transcription variants.
+Test accidental matches, cumulative transcripts, and revisions of partial results before adding a variant.
 The in-game spell guide omits Nyan, demon, Alan, and Albert.
 
 ## Preserve survival rules

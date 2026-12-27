@@ -8,8 +8,8 @@ enum VoiceCommand: String, Equatable, CaseIterable {
 
 /// Tracks consumed text so partial results do not cast the same command twice.
 struct VoiceCommandParser {
-    private var consumedCommands = 0
-    private var consumedAudioStart: TimeInterval = -1
+    private var consumedCounts: [String: Int] = [:]
+    private var consumedAudioSpans: [ClosedRange<TimeInterval>] = []
     private static let aliases = Dictionary(
         uniqueKeysWithValues: SpellCatalog.voiceAliases.map {
             (normalize($0.phrase), $0.command)
@@ -21,34 +21,71 @@ struct VoiceCommandParser {
                     .joined(separator: "\\W+")
             }.joined(separator: "|") + ")\\b", options: [.caseInsensitive])
 
+    // Synthetic transcription variants, not confirmed Speech outputs. Require final or settled text.
+    private static let nyanTranscriptionPatterns = [
+        "^\\W*(neon|knee\\W+on)\\W*$",
+        "\\b(?:summon|cast)\\W+(neon|knee\\W+on)\\b",
+    ].map { try! NSRegularExpression(pattern: $0, options: [.caseInsensitive]) }
+
     static func normalize(_ phrase: String) -> String {
         phrase.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted)
             .filter { !$0.isEmpty }.joined(separator: " ")
     }
 
-    mutating func consume(_ transcript: String, wordTimes: [(range: NSRange, start: TimeInterval)] = [])
+    mutating func consume(
+        _ transcript: String, wordTimes: [(range: NSRange, start: TimeInterval)] = [],
+        allowTranscriptionVariants: Bool = false
+    )
         -> [VoiceCommand]
     {
-        let matches = Self.pattern.matches(in: transcript, range: NSRange(transcript.startIndex..., in: transcript))
+        let transcriptRange = NSRange(transcript.startIndex..., in: transcript)
+        var matches: [(range: NSRange, command: VoiceCommand)] = Self.pattern.matches(
+            in: transcript, range: transcriptRange
+        ).compactMap { match in
+            guard let range = Range(match.range, in: transcript),
+                let command = Self.aliases[Self.normalize(String(transcript[range]))]
+            else { return nil }
+            return (match.range, command)
+        }
+        if allowTranscriptionVariants {
+            for pattern in Self.nyanTranscriptionPatterns {
+                for match in pattern.matches(in: transcript, range: transcriptRange) {
+                    matches.append((match.range(at: 1), .nyan))
+                }
+            }
+            matches.sort { $0.range.location < $1.range.location }
+        }
         var commands: [VoiceCommand] = []
-        for (index, match) in matches.enumerated() {
+        var counts: [String: Int] = [:]
+        for match in matches {
+            let key = match.command.rawValue
+            let occurrence = counts[key, default: 0]
+            counts[key] = occurrence + 1
             if !wordTimes.isEmpty {
                 // Audio timestamps survive revisions to words and punctuation before a command.
                 let matchedWords = wordTimes.filter { NSIntersectionRange($0.range, match.range).length > 0 }
                 guard let start = matchedWords.first?.start, let lastStart = matchedWords.last?.start else { continue }
-                let wasConsumed = start <= consumedAudioStart + 0.05
-                // A longer alias can add words to an already-consumed partial result.
-                consumedAudioStart = max(consumedAudioStart, lastStart)
+                var span = start...lastStart
+                var wasConsumed = false
+                // Merge revised aliases while retaining commands recognized later in earlier audio.
+                consumedAudioSpans.removeAll { consumed in
+                    guard span.lowerBound <= consumed.upperBound + 0.05,
+                        consumed.lowerBound <= span.upperBound + 0.05
+                    else { return false }
+                    wasConsumed = true
+                    span = min(span.lowerBound, consumed.lowerBound)...max(span.upperBound, consumed.upperBound)
+                    return true
+                }
+                consumedAudioSpans.append(span)
                 if wasConsumed { continue }
-            } else if index < consumedCommands {
+            } else if occurrence < consumedCounts[key, default: 0] {
                 continue
             }
-            guard let range = Range(match.range, in: transcript) else { continue }
-            if let command = Self.aliases[Self.normalize(String(transcript[range]))] {
-                commands.append(command)
-            }
+            commands.append(match.command)
         }
-        consumedCommands = max(consumedCommands, matches.count)
+        for (key, count) in counts {
+            consumedCounts[key] = max(consumedCounts[key, default: 0], count)
+        }
         return commands
     }
 }
@@ -56,6 +93,7 @@ struct VoiceCommandParser {
 @MainActor
 final class VoiceCommands {
     var onCommand: ((VoiceCommand) -> Void)?
+    var onTranscript: ((String, [VoiceCommand]) -> Void)?
     var onStatus: ((String) -> Void)?
 
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
@@ -63,6 +101,7 @@ final class VoiceCommands {
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var recognition: SFSpeechRecognitionTask?
     private var restart: Task<Void, Never>?
+    private var settledTranscript: Task<Void, Never>?
     private var permissionTask: Task<Void, Never>?
     private var observers: [NSObjectProtocol] = []
     private var parser = VoiceCommandParser()
@@ -73,6 +112,7 @@ final class VoiceCommands {
 
     deinit {
         restart?.cancel()
+        settledTranscript?.cancel()
         permissionTask?.cancel()
         recognition?.cancel()
         engine.stop()
@@ -154,21 +194,37 @@ final class VoiceCommands {
                     result?.bestTranscription.segments.map {
                         (range: $0.substringRange, start: $0.timestamp)
                     } ?? []
-                let finished = result?.isFinal == true || error != nil
+                let isFinal = result?.isFinal == true
+                let finished = isFinal || error != nil
                 Task { @MainActor [weak self] in
                     guard let self, self.generation == currentGeneration, self.wantsListening else { return }
+                    self.settledTranscript?.cancel()
                     if let text {
-                        for command in self.parser.consume(text, wordTimes: wordTimes) { self.onCommand?(command) }
+                        self.publishTranscript(
+                            text, wordTimes: wordTimes, allowTranscriptionVariants: isFinal, includeUnmatched: true)
+                        if !finished {
+                            // Streaming recognition can stay partial. Allow narrow variants after a stable interval.
+                            self.settledTranscript = Task { [weak self] in
+                                try? await Task.sleep(nanoseconds: 700_000_000)
+                                guard !Task.isCancelled, let self,
+                                    self.generation == currentGeneration, self.wantsListening
+                                else { return }
+                                self.publishTranscript(
+                                    text, wordTimes: wordTimes, allowTranscriptionVariants: true,
+                                    includeUnmatched: false)
+                            }
+                        }
                     }
                     if finished {
                         self.endRecognition()
+                        if error != nil { self.onStatus?("Voice restarting. Screen controls still work.") }
                         self.scheduleRestart(after: error == nil ? 0.25 : 1.5)
                     }
                 }
             }
             engine.prepare()
             try engine.start()
-            onStatus?("Voice ready: \(SpellCatalog.voiceHelp).")
+            onStatus?("Voice listening.")
             // Speech tasks have a limited duration. Renew before the service cuts input.
             scheduleRestart(after: 50)
         } catch {
@@ -178,8 +234,20 @@ final class VoiceCommands {
         }
     }
 
+    private func publishTranscript(
+        _ text: String, wordTimes: [(range: NSRange, start: TimeInterval)],
+        allowTranscriptionVariants: Bool, includeUnmatched: Bool
+    ) {
+        let commands = parser.consume(
+            text, wordTimes: wordTimes, allowTranscriptionVariants: allowTranscriptionVariants)
+        if includeUnmatched || !commands.isEmpty { onTranscript?(text, commands) }
+        for command in commands { onCommand?(command) }
+    }
+
     private func endRecognition() {
         generation += 1
+        settledTranscript?.cancel()
+        settledTranscript = nil
         engine.stop()
         if hasTap {
             engine.inputNode.removeTap(onBus: 0)
@@ -216,6 +284,7 @@ final class VoiceCommands {
                     if self.interrupted {
                         self.restart?.cancel()
                         self.endRecognition()
+                        self.onStatus?("Voice interrupted. Screen controls still work.")
                     } else if AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume) {
                         self.beginRecognition()
                     }

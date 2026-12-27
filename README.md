@@ -33,7 +33,9 @@ Hold still for the shield and release after the readiness vibration.
 The shield absorbs 20 damage and stays until depleted.
 It costs 20 MP, has a ten-second cooldown, and does not refill when a new stage begins.
 Say **nyan** to invoke Nyan Cat.
-The longer **nyan nyan** phrase also works.
+The longer **nyan nyan** and **nyan cat** phrases also work.
+The phone shows **Heard** with the latest speech transcript and **Last matched** with the last recognized command.
+The cast status separately shows whether the Mac accepted the spell.
 Nyan, demon, Alan, and Albert are omitted from the in-game spell guide.
 Say **cast** or **shoot** to switch weapons.
 Tap to fire the bow.
@@ -66,6 +68,7 @@ Reset scores clears current and saved scorekeeping after confirmation.
 | Task | Guide |
 | --- | --- |
 | Understand ownership and runtime flow | [Architecture](docs/architecture.md) |
+| Inspect voice feedback and recognition options | [Voice recognition](docs/voice-recognition.md) |
 | Add a spell with Codex or by hand | [Adding spells](docs/adding-spells.md) |
 | Replace the scene and combat layout | [Environments](docs/environments.md) |
 | Build, test, and regenerate files | [Contributing](CONTRIBUTING.md) |

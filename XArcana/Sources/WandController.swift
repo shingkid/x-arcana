@@ -5,6 +5,9 @@ final class WandController: UIViewController, UIGestureRecognizerDelegate {
     private let session = ControllerSession.shared
     private let source = UILabel()
     private let status = UILabel()
+    private let voiceStatus = UILabel()
+    private let heardSpeech = UILabel()
+    private let voiceMatch = UILabel()
     private let holdPrompt = UILabel()
     private let wand = WandTouchSurface()
     private let restart = UIButton(type: .system)
@@ -97,6 +100,17 @@ final class WandController: UIViewController, UIGestureRecognizerDelegate {
         configure(source, .subheadline, color: Palette.muted)
         source.accessibilityIdentifier = "controllerConnection"
         stack.addArrangedSubview(source)
+        configure(voiceStatus, .subheadline, color: Palette.muted)
+        voiceStatus.accessibilityIdentifier = "voiceStatus"
+        stack.addArrangedSubview(voiceStatus)
+        configure(heardSpeech, .subheadline, color: Palette.paper)
+        heardSpeech.numberOfLines = 3
+        heardSpeech.lineBreakMode = .byTruncatingHead
+        heardSpeech.accessibilityIdentifier = "heardSpeech"
+        stack.addArrangedSubview(heardSpeech)
+        configure(voiceMatch, .subheadline, color: Palette.gold)
+        voiceMatch.accessibilityIdentifier = "voiceMatch"
+        stack.addArrangedSubview(voiceMatch)
         let space = UIView()
         space.setContentHuggingPriority(.defaultLow, for: .vertical)
         stack.addArrangedSubview(space)
@@ -131,6 +145,11 @@ final class WandController: UIViewController, UIGestureRecognizerDelegate {
         source.text =
             session.state.phoneWalkingEnabled == true
             ? "\(session.connectionStatus)\n\(session.phoneWalkingStatus)" : session.connectionStatus
+        voiceStatus.text = session.voiceStatus
+        heardSpeech.text =
+            session.voiceTranscript.isEmpty ? "Heard: Nothing yet." : "Heard: “\(session.voiceTranscript)”"
+        voiceMatch.text = session.lastVoiceMatch.isEmpty ? nil : "Last matched: \(session.lastVoiceMatch)"
+        voiceMatch.isHidden = session.lastVoiceMatch.isEmpty
         let ended = session.state.run?.isGameOver == true
         let canRestart = ended && session.isReady
         restart.isHidden = session.state.run?.hasStarted != true

@@ -78,6 +78,38 @@ import XCTest
         }
 
         @MainActor
+        func testSpeechPreviewShowsHeardTextAndMatchWithoutBlockingThePad() async throws {
+            app.launchEnvironment["EMBER_CONTROLLER_TEST_TRANSCRIPT"] = "Summon neon"
+            try await launchConnectedApp()
+            try await expectText("Nothing yet", in: "heardSpeech")
+            let pad = element("drawRune")
+            pad.tap()
+            try await expectText("Heard: “Summon neon”", in: "heardSpeech")
+            try await expectText("Last matched: Nyan Cat", in: "voiceMatch")
+            try await expectText("Voice preview (test)", in: "voiceStatus")
+            try await waitUntil("Preview preserves drawing") { self.releases == 1 }
+            XCTAssertEqual(edges.map(\.kind), [.begin, .end])
+            XCTAssertFalse(inputs.contains { $0.kind == .voice }, "Preview must not cast")
+            attachScreen(named: "Speech transcript and last matched incantation - simulated input")
+        }
+
+        @MainActor
+        func testLongUnmatchedSpeechStaysBoundedAndKeepsCastFeedbackVisible() async throws {
+            let text = String(repeating: "ordinary conversation ", count: 30) + "good evening"
+            app.launchEnvironment["EMBER_CONTROLLER_TEST_TRANSCRIPT"] = text
+            try await launchConnectedApp()
+            element("drawRune").tap()
+            try await expectText("good evening", in: "heardSpeech")
+            XCTAssertLessThanOrEqual(element("heardSpeech").label.count, 172)
+            XCTAssertFalse(element("voiceMatch").exists)
+            XCTAssertTrue(element("castStatus").exists)
+            XCTAssertTrue(element("drawRune").isHittable)
+            XCTAssertTrue(app.frame.contains(element("heardSpeech").frame))
+            XCTAssertFalse(inputs.contains { $0.kind == .voice })
+            attachScreen(named: "Bounded unmatched transcript - simulated input")
+        }
+
+        @MainActor
         func testRestartAfterCancelledHoldRestoresLevelOneAndKeepsRecords() async throws {
             try await launchConnectedApp()
             var advanced = RunSnapshot()

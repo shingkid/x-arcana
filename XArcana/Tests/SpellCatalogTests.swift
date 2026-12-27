@@ -50,7 +50,7 @@ final class SpellCatalogTests: XCTestCase {
         XCTAssertEqual(parser.consume("Nyan"), [.nyan])
         XCTAssertTrue(parser.consume("Nyan nyan!").isEmpty)
         XCTAssertTrue(parser.consume("Nyan nyan!").isEmpty)
-        XCTAssertEqual(SpellCatalog.nyan.invocation.phrases, ["nyan", "nyan nyan"])
+        XCTAssertEqual(SpellCatalog.nyan.invocation.phrases, ["nyan", "nyan nyan", "nyan cat"])
         XCTAssertFalse(SpellCatalog.nyan.invocation.hasGesture)
         XCTAssertEqual(VoiceCommand(rawValue: "summonDemon"), .summonDemon)
         XCTAssertEqual(VoiceCommand(rawValue: "summonPatronus"), .summonPatronus)
@@ -75,6 +75,110 @@ final class SpellCatalogTests: XCTestCase {
         XCTAssertTrue(wholePhrase.consume("Nyan", wordTimes: [(NSRange(location: 0, length: 4), 1.4)]).isEmpty)
         var unrelated = VoiceCommandParser()
         XCTAssertTrue(unrelated.consume("nyancat nyans").isEmpty)
+    }
+
+    func testSyntheticNyanTranscriptionVariantsRequireFinalOrSettledStandaloneOrPrefixedUtterance() {
+        // Final and settled results share this policy. These are not confirmed Speech outputs.
+        for phrase in [
+            "Neon!", "Knee, on.", "Summon neon", "Summon knee on!", "Please summon neon", "Summon neon lights",
+        ] {
+            var parser = VoiceCommandParser()
+            XCTAssertTrue(parser.consume(phrase).isEmpty, phrase)
+            XCTAssertEqual(parser.consume(phrase, allowTranscriptionVariants: true), [.nyan], phrase)
+            XCTAssertTrue(parser.consume(phrase, allowTranscriptionVariants: true).isEmpty, phrase)
+        }
+        for phrase in ["Cast neon!", "Cast knee on!"] {
+            var parser = VoiceCommandParser()
+            XCTAssertEqual(parser.consume(phrase), [.cast], phrase)
+            XCTAssertEqual(parser.consume(phrase, allowTranscriptionVariants: true), [.nyan], phrase)
+            XCTAssertTrue(parser.consume(phrase, allowTranscriptionVariants: true).isEmpty, phrase)
+            var finalOnly = VoiceCommandParser()
+            XCTAssertEqual(finalOnly.consume(phrase, allowTranscriptionVariants: true), [.cast, .nyan], phrase)
+        }
+        for phrase in [
+            "neon lights", "turn the neon on", "my knee on the table", "neon nyanless", "neoncat", "meow", "nyans",
+            "nyancat",
+            "caste", "casting", "shot", "shoots",
+        ] {
+            var parser = VoiceCommandParser()
+            XCTAssertTrue(parser.consume(phrase, allowTranscriptionVariants: true).isEmpty, phrase)
+        }
+        var selectors = VoiceCommandParser()
+        XCTAssertEqual(
+            selectors.consume("Cast neon lights. Shoot!", allowTranscriptionVariants: true), [.cast, .nyan, .shoot])
+    }
+
+    func testNyanAliasRevisionsDoNotRepeatAndNewAudioCanCastAgain() {
+        var parser = VoiceCommandParser()
+        XCTAssertEqual(parser.consume("Nyan", wordTimes: words(in: "Nyan", startingAt: 1)), [.nyan])
+        XCTAssertTrue(parser.consume("Nyan cat", wordTimes: words(in: "Nyan cat", startingAt: 1)).isEmpty)
+        XCTAssertTrue(
+            parser.consume("Neon!", wordTimes: words(in: "Neon!", startingAt: 1.4), allowTranscriptionVariants: true)
+                .isEmpty)
+        XCTAssertEqual(
+            parser.consume("Neon!", wordTimes: words(in: "Neon!", startingAt: 3), allowTranscriptionVariants: true),
+            [.nyan])
+        XCTAssertEqual(
+            parser.consume(
+                "Summon knee on!", wordTimes: words(in: "Summon knee on!", startingAt: 4),
+                allowTranscriptionVariants: true),
+            [.nyan])
+        XCTAssertTrue(
+            parser.consume(
+                "Knee on!", wordTimes: words(in: "Knee on!", startingAt: 4.4), allowTranscriptionVariants: true
+            ).isEmpty)
+        XCTAssertEqual(parser.consume("Nyan", wordTimes: words(in: "Nyan", startingAt: 6)), [.nyan])
+    }
+
+    func testPrefixedNyanVariantsWorkAfterEarlierCommandsAndSurviveCanonicalRevision() {
+        var parser = VoiceCommandParser()
+        XCTAssertEqual(parser.consume("Lumos", wordTimes: words(in: "Lumos", startingAt: 1)), [.lumos])
+        let text = "Lumos. Summon neon!"
+        XCTAssertEqual(
+            parser.consume(text, wordTimes: words(in: text, startingAt: 1), allowTranscriptionVariants: true), [.nyan])
+        let revised = "Lumos. Summon nyan!"
+        XCTAssertTrue(
+            parser.consume(revised, wordTimes: words(in: revised, startingAt: 1), allowTranscriptionVariants: true)
+                .isEmpty)
+        let repeated = "Lumos. Summon nyan! Summon knee on!"
+        XCTAssertEqual(
+            parser.consume(repeated, wordTimes: words(in: repeated, startingAt: 1), allowTranscriptionVariants: true),
+            [.nyan])
+    }
+
+    func testFinalOrSettledNyanBeforeAnAlreadyConsumedCommandEmitsOnceWithAndWithoutAudioTimes() {
+        let partial = "Summon neon. Lumos"
+        let revised = "Summon nyan. Lumos"
+        for hasWordTimes in [false, true] {
+            var parser = VoiceCommandParser()
+            let partialTimes = hasWordTimes ? words(in: partial, startingAt: 1) : []
+            let revisedTimes = hasWordTimes ? words(in: revised, startingAt: 1) : []
+            XCTAssertEqual(parser.consume(partial, wordTimes: partialTimes), [.lumos])
+            XCTAssertEqual(parser.consume(partial, wordTimes: partialTimes, allowTranscriptionVariants: true), [.nyan])
+            XCTAssertTrue(parser.consume(partial, wordTimes: partialTimes, allowTranscriptionVariants: true).isEmpty)
+            XCTAssertTrue(parser.consume(revised, wordTimes: revisedTimes, allowTranscriptionVariants: true).isEmpty)
+        }
+    }
+
+    func testIndependentEarlierAndLaterAudioRemainAvailableAfterACommandIsConsumed() {
+        var parser = VoiceCommandParser()
+        XCTAssertEqual(parser.consume("Lumos", wordTimes: words(in: "Lumos", startingAt: 5)), [.lumos])
+        XCTAssertEqual(
+            parser.consume(
+                "Summon knee on", wordTimes: words(in: "Summon knee on", startingAt: 1),
+                allowTranscriptionVariants: true),
+            [.nyan])
+        XCTAssertEqual(parser.consume("Nyan nyan", wordTimes: words(in: "Nyan nyan", startingAt: 7)), [.nyan])
+        XCTAssertTrue(parser.consume("Nyan", wordTimes: words(in: "Nyan", startingAt: 7.4)).isEmpty)
+        XCTAssertEqual(parser.consume("Revelio", wordTimes: words(in: "Revelio", startingAt: 3)), [.revelio])
+        XCTAssertEqual(parser.consume("Nyan", wordTimes: words(in: "Nyan", startingAt: 9)), [.nyan])
+    }
+
+    private func words(in transcript: String, startingAt start: TimeInterval) -> [(range: NSRange, start: TimeInterval)]
+    {
+        let pattern = try! NSRegularExpression(pattern: "\\w+")
+        return pattern.matches(in: transcript, range: NSRange(transcript.startIndex..., in: transcript))
+            .enumerated().map { (range: $0.element.range, start: start + Double($0.offset) * 0.4) }
     }
 
     func testSecretSpellsStayOutOfEveryGuideWithoutChangingInvocations() {

@@ -3,7 +3,7 @@ import Foundation
 extension SpellCatalog {
     static let nyan: SpellDefinition = SpellDefinition(
         id: .nyan, title: "Nyan Cat", rune: .nyan,
-        invocation: .voice(.nyan, phrase: "nyan", aliases: ["nyan nyan"]),
+        invocation: .voice(.nyan, phrase: "nyan", aliases: ["nyan nyan", "nyan cat"]),
         manaCost: 80,
         effect: { context in
             if context.combat.nyan() { return .accepted }

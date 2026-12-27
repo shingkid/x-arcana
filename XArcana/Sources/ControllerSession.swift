@@ -14,6 +14,8 @@ final class ControllerSession: NSObject {
     private(set) var isConnected = false
     private(set) var connectionStatus = "Open X Arcana on your Mac."
     private(set) var voiceStatus = "Touch the pad to enable voice."
+    private(set) var voiceTranscript = ""
+    private(set) var lastVoiceMatch = ""
     private(set) var isHolding = false
     private(set) var status = "Connect to the Mac to cast."
     var isReady: Bool { isConnected && hasHostState && state.ready }
@@ -86,6 +88,9 @@ final class ControllerSession: NSObject {
         }
         positionTracking.onStatusChange = { [weak self] _ in self?.onChange?() }
         voice.onCommand = { [weak self] command in self?.sendVoice(command) }
+        voice.onTranscript = { [weak self] text, commands in
+            self?.receiveTranscript(text, commands: commands)
+        }
         voice.onStatus = { [weak self] message in
             self?.voiceStatus = message
             self?.onChange?()
@@ -126,6 +131,9 @@ final class ControllerSession: NSObject {
         cancelDrawing()
         motion.stop()
         voice.stop()
+        voiceStatus = "Voice paused."
+        voiceTranscript = ""
+        lastVoiceMatch = ""
         client.stop()
         isConnected = false
         hasHostState = false
@@ -136,17 +144,37 @@ final class ControllerSession: NSObject {
 
     private func startVoice() {
         #if DEBUG && targetEnvironment(simulator)
-            if testPort != nil { return }
+            if testPort != nil {
+                if let text = ProcessInfo.processInfo.environment["EMBER_CONTROLLER_TEST_TRANSCRIPT"] {
+                    var parser = VoiceCommandParser()
+                    voiceStatus = "Voice preview (test)."
+                    receiveTranscript(text, commands: parser.consume(text, allowTranscriptionVariants: true))
+                }
+                return
+            }
         #endif
+        voiceStatus = "Starting voice..."
+        onChange?()
         voice.start()
+    }
+
+    private func receiveTranscript(_ text: String, commands: [VoiceCommand]) {
+        // Keep only a short display excerpt. Transcripts are not saved or sent to the host.
+        voiceTranscript = (text.count > 160 ? "..." : "") + String(text.suffix(160))
+        if let command = commands.last {
+            lastVoiceMatch =
+                SpellCatalog.definition(for: command)?.title
+                ?? (command == .cast ? "Wand" : "Bow")
+        }
+        onChange?()
     }
 
     func beginDrawing() {
         guard clock != nil, !isHolding else { return }
-        if !voiceEnabled {
-            voiceEnabled = true
-            startVoice()
-        }
+        let shouldStartVoice = !voiceEnabled
+        voiceEnabled = true
+        // Voice feedback must not reset the touch before its hold state exists.
+        defer { if shouldStartVoice { startVoice() } }
         // The start screen owns confirmation. A single touch must never start a run.
         if canStart { return }
         guard canPlay else {
