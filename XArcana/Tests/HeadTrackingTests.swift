@@ -1,4 +1,5 @@
 import SceneKit
+import UIKit
 import XCTest
 import simd
 
@@ -52,6 +53,158 @@ final class HeadTrackingTests: XCTestCase {
             attachment.lifetime = .keepAlways
             add(attachment)
         }
+    }
+
+    @MainActor
+    func testRuneProjectionMatchesSceneKitAcrossCameraPosesAndViewports() throws {
+        let room = GameWorld()
+        XCTAssertNil(room.errorMessage)
+        let stage = GameStage(room: room)
+        let view = try XCTUnwrap(stage.subviews.compactMap { $0 as? SCNView }.first)
+        let trail = try XCTUnwrap(stage.subviews.compactMap { $0 as? RuneTrail }.first)
+        view.isPlaying = false
+        view.rendersContinuously = false
+        let home = room.camera.simdWorldTransform
+        let ink = [CGPoint(x: 0.5, y: 0.5), CGPoint(x: 0.62, y: 0.35)]
+        let localAnchors: [SIMD3<Float>] = [
+            SIMD3(0, 0, -2), SIMD3(0.35, 0.25, -2), SIMD3(-0.5, -0.3, -3), SIMD3(6, 4, -2),
+        ]
+        for seeThrough in [false, true] {
+            room.setSeeThrough(seeThrough)
+            XCTAssertEqual(try XCTUnwrap(room.camera.camera).fieldOfView, seeThrough ? 40 : 74, accuracy: 0.001)
+            for size in [
+                CGSize(width: 640, height: 360), CGSize(width: 960, height: 360), CGSize(width: 360, height: 640),
+            ] {
+                stage.frame = CGRect(origin: .zero, size: size)
+                stage.layoutIfNeeded()
+                for pose in 0..<3 {
+                    room.camera.simdWorldTransform = home
+                    if pose > 0 {
+                        let sign: Float = pose == 1 ? 1 : -1
+                        room.camera.simdPosition += SIMD3(1.3 * sign, 0.2, -0.4 * sign)
+                        room.camera.simdOrientation *=
+                            simd_quatf(angle: 0.35 * sign, axis: SIMD3(0, 1, 0))
+                            * simd_quatf(angle: -0.25 * sign, axis: SIMD3(1, 0, 0))
+                            * simd_quatf(angle: 0.3 * sign, axis: SIMD3(0, 0, 1))
+                    }
+                    SCNTransaction.flush()
+                    // Render the real view so the oracle uses this camera pose and viewport.
+                    _ = view.snapshot()
+                    for localAnchor in localAnchors {
+                        let anchor = room.camera.simdConvertPosition(localAnchor, to: nil)
+                        let expected = view.projectPoint(SCNVector3(anchor))
+                        XCTAssertGreaterThan(expected.z, 0)
+                        XCTAssertLessThan(expected.z, 1)
+                        let projected = try XCTUnwrap(stage.projectRuneAnchor(anchor))
+                        let context = "seeThrough=\(seeThrough), size=\(size), pose=\(pose), anchor=\(localAnchor)"
+                        XCTAssertEqual(projected.x, CGFloat(expected.x), accuracy: 0.05, context)
+                        XCTAssertEqual(projected.y, CGFloat(expected.y), accuracy: 0.05, context)
+                        stage.showRune(points: ink, at: anchor)
+                        XCTAssertFalse(trail.isHidden, context)
+                        XCTAssertEqual(trail.center.x, CGFloat(expected.x), accuracy: 0.05, context)
+                        XCTAssertEqual(trail.center.y, CGFloat(expected.y), accuracy: 0.05, context)
+                        let last = try XCTUnwrap(ink.last)
+                        XCTAssertEqual(
+                            stage.aim.x, (CGFloat(expected.x) + (last.x - 0.5) * trail.bounds.width) / size.width,
+                            accuracy: 0.0001, context)
+                        XCTAssertEqual(
+                            stage.aim.y, (CGFloat(expected.y) + (last.y - 0.5) * trail.bounds.height) / size.height,
+                            accuracy: 0.0001, context)
+                        if localAnchor.x == 6 {
+                            XCTAssertFalse(
+                                stage.bounds.contains(projected), "Offscreen XY anchors must retain their trail")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func testRuneProjectionClipsDepthAndRejectsInvalidInputs() throws {
+        let room = GameWorld()
+        let stage = GameStage(room: room)
+        stage.frame = CGRect(x: 0, y: 0, width: 640, height: 360)
+        stage.layoutIfNeeded()
+        let view = try XCTUnwrap(stage.subviews.compactMap { $0 as? SCNView }.first)
+        let trail = try XCTUnwrap(stage.subviews.compactMap { $0 as? RuneTrail }.first)
+        view.isPlaying = false
+        view.rendersContinuously = false
+        room.camera.simdWorldTransform = matrix_identity_float4x4
+        SCNTransaction.flush()
+        _ = view.snapshot()
+        let ink = [CGPoint(x: 0.4, y: 0.4), CGPoint(x: 0.6, y: 0.6)]
+        for (depth, visible): (Float, Bool) in [
+            (0.015, false), (0.031, true), (29.9, true), (30.1, false), (-1, false),
+        ] {
+            let anchor = SIMD3<Float>(0, 0, -depth)
+            let expected = view.projectPoint(SCNVector3(anchor))
+            XCTAssertEqual(expected.z > 0 && expected.z < 1, visible, "depth=\(depth)")
+            XCTAssertEqual(stage.projectRuneAnchor(anchor) != nil, visible, "depth=\(depth)")
+            stage.showRune(points: ink, at: anchor)
+            XCTAssertEqual(!trail.isHidden, visible, "depth=\(depth)")
+        }
+        let valid = SIMD3<Float>(0, 0, -2)
+        for anchor: SIMD3<Float> in [.zero, SIMD3(.nan, 0, -2), SIMD3(0, .infinity, -2), SIMD3(0, 0, -.infinity)] {
+            stage.showRune(points: ink, at: valid)
+            XCTAssertFalse(trail.isHidden)
+            let aim = stage.aim
+            XCTAssertNil(stage.projectRuneAnchor(anchor))
+            stage.showRune(points: ink, at: anchor)
+            XCTAssertTrue(trail.isHidden)
+            XCTAssertEqual(stage.aim, aim)
+        }
+        for size in [CGSize.zero, CGSize(width: 0, height: 360), CGSize(width: 640, height: 0)] {
+            stage.showRune(points: ink, at: valid)
+            stage.bounds.size = size
+            XCTAssertNil(stage.projectRuneAnchor(valid))
+            stage.showRune(points: ink, at: valid)
+            XCTAssertTrue(trail.isHidden)
+        }
+        stage.bounds.size = CGSize(width: 640, height: 360)
+        stage.showRune(points: ink, at: valid)
+        stage.showRune(points: [], at: valid)
+        XCTAssertTrue(trail.isHidden)
+        stage.showRune(points: ink, at: valid)
+        stage.showRune(points: ink, at: nil)
+        XCTAssertTrue(trail.isHidden)
+    }
+
+    @MainActor
+    func testRuneOverlayKeepsWorldAnchorWhenHeadAndPlayerMove() throws {
+        let room = GameWorld()
+        let stage = GameStage(room: room)
+        stage.frame = CGRect(x: 0, y: 0, width: 640, height: 360)
+        stage.layoutIfNeeded()
+        let view = try XCTUnwrap(stage.subviews.compactMap { $0 as? SCNView }.first)
+        let trail = try XCTUnwrap(stage.subviews.compactMap { $0 as? RuneTrail }.first)
+        view.isPlaying = false
+        view.rendersContinuously = false
+        room.setHeadPose(HeadSample(yaw: 0, pitch: 0, roll: 0).orientation, at: 0)
+        let anchor = room.camera.simdConvertPosition(SIMD3(0.15, 0.1, -2), to: nil)
+        let ink = [CGPoint(x: 0.3, y: 0.3), CGPoint(x: 0.7, y: 0.3), CGPoint(x: 0.3, y: 0.7), CGPoint(x: 0.7, y: 0.7)]
+        stage.showRune(points: ink, at: anchor)
+        let originalCenter = trail.center
+        room.setHeadPose(HeadSample(yaw: 0.3, pitch: 0.17, roll: 0.08).orientation, at: 0.4)
+        room.camera.simdPosition += SIMD3(0.15, 0, 0.1)
+        SCNTransaction.flush()
+        let scene = view.snapshot()
+        let expected = view.projectPoint(SCNVector3(anchor))
+        stage.showRune(points: ink, at: anchor)
+        trail.layoutIfNeeded()
+        XCTAssertFalse(trail.isHidden)
+        XCTAssertNotEqual(trail.center, originalCenter)
+        XCTAssertEqual(trail.center.x, CGFloat(expected.x), accuracy: 0.05)
+        XCTAssertEqual(trail.center.y, CGFloat(expected.y), accuracy: 0.05)
+        let nativeOverlay = UIGraphicsImageRenderer(size: stage.bounds.size).image { context in
+            scene.draw(in: stage.bounds)
+            context.cgContext.translateBy(x: trail.frame.minX, y: trail.frame.minY)
+            trail.layer.render(in: context.cgContext)
+        }
+        let attachment = XCTAttachment(image: nativeOverlay)
+        attachment.name = "Native rune overlay after head and player movement"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     func testReducedGainIsIndependentOfPacketRateAndSuppressesJitter() {

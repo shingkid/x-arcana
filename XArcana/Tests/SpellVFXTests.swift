@@ -5,6 +5,23 @@ import XCTest
 @testable import XArcana
 
 final class SpellVFXTests: XCTestCase {
+    func testFrameAndTintChangesCannotAffectOtherCards() throws {
+        let first = try XCTUnwrap(SpellVFX.card(.fire, size: 1))
+        let second = try XCTUnwrap(SpellVFX.card(.fire, size: 1))
+        let firstMaterial = try XCTUnwrap(first.geometry?.firstMaterial)
+        let secondMaterial = try XCTUnwrap(second.geometry?.firstMaterial)
+        let restingFrame = secondMaterial.diffuse.contentsTransform
+        firstMaterial.diffuse.contentsTransform = SCNMatrix4MakeTranslation(0.5, 0.5, 0)
+        firstMaterial.multiply.contents = UIColor.red
+        XCTAssertTrue(SCNMatrix4EqualToMatrix4(secondMaterial.diffuse.contentsTransform, restingFrame))
+        XCTAssertEqual(secondMaterial.multiply.contents as? UIColor, .white)
+
+        let later = try XCTUnwrap(SpellVFX.card(.fire, size: 1))
+        let laterMaterial = try XCTUnwrap(later.geometry?.firstMaterial)
+        XCTAssertTrue(SCNMatrix4EqualToMatrix4(laterMaterial.diffuse.contentsTransform, restingFrame))
+        XCTAssertEqual(laterMaterial.multiply.contents as? UIColor, .white)
+    }
+
     func testAtlasesShareImagesButKeepPlaybackMaterialsIndependent() throws {
         XCTAssertEqual(SpellVFX.prewarm().count, SpellVFX.Effect.allCases.count)
         for effect in SpellVFX.Effect.allCases {

@@ -5,6 +5,24 @@ import XCTest
 @testable import XArcana
 
 final class CharacterAnimationTests: XCTestCase {
+    func testSamplingPreservesCallerTransactionSettings() throws {
+        let model = try load("Stag", directory: "Creatures")
+        let mouth = try XCTUnwrap(CharacterAnimation.attachment("mouth", on: model))
+        SCNTransaction.begin()
+        defer { SCNTransaction.commit() }
+        SCNTransaction.animationDuration = 0.75
+
+        for disabledActions in [false, true] {
+            SCNTransaction.disableActions = disabledActions
+            XCTAssertTrue(CharacterAnimation.sample("run", at: 0, on: model))
+            let start = mouth.simdTransform
+            XCTAssertTrue(CharacterAnimation.sample("run", at: 0.35, on: model))
+            XCTAssertNotEqual(mouth.simdTransform, start, "Sampling must set the requested pose immediately")
+            XCTAssertEqual(SCNTransaction.disableActions, disabledActions)
+            XCTAssertEqual(SCNTransaction.animationDuration, 0.75)
+        }
+    }
+
     func testAssetsContainWeightedMovingLimbs() throws {
         for (name, directory, clip, joint, minimumBones) in [
             ("Demon", "Creatures", "clawCombo", "leftHand", 58),

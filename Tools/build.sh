@@ -28,5 +28,12 @@ case "$mode" in
     xcodebuild "${common[@]}" -configuration Release -destination 'platform=macOS,variant=Mac Catalyst' \
       -derivedDataPath build/performance '-only-testing:XArcana Tests/RenderPerformanceTests' \
       ENABLE_TESTABILITY=YES ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO "$@" test ;;
-  *) printf 'Usage: Tools/build.sh {mac|iphone|test|ui|performance} [xcodebuild options]\n' >&2; exit 2 ;;
+  input-performance)
+    export TEST_RUNNER_XARCANA_INPUT_BENCHMARK=1
+    export TEST_RUNNER_XARCANA_INPUT_VARIANT="${XARCANA_INPUT_VARIANT:-none}"
+    xcodebuild "${common[@]}" -configuration Release -destination 'platform=macOS,variant=Mac Catalyst' \
+      -derivedDataPath build/input-performance \
+      '-only-testing:XArcana Tests/InputLatencyPerformanceTests' \
+      ENABLE_TESTABILITY=YES ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO "$@" test ;;
+  *) printf 'Usage: Tools/build.sh {mac|iphone|test|ui|performance|input-performance} [xcodebuild options]\n' >&2; exit 2 ;;
 esac

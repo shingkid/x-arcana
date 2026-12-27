@@ -317,7 +317,8 @@ final class Encounter: NSObject {
             switch event {
             case .waveCleared(let wave):
                 self.stage.announce(
-                    title: "Level \(wave) cleared!", detail: "+250 bonus score · Next level in 20 seconds")
+                    title: "Level \(wave) cleared!",
+                    detail: "+250 bonus score · Next level in \(Int(Combat.waveBreakDuration)) seconds")
             case .demonUnlocked:
                 self.stage.announce(title: "Demon summon unlocked", detail: "Draw a star · 20 MP/s · Up to 5 seconds")
             case .bossPreparing(let attack):

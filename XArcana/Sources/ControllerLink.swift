@@ -240,6 +240,34 @@ struct ControllerOutbox {
     }
 
     mutating func pop() -> Item? { items.isEmpty ? nil : items.removeFirst() }
+
+    mutating func nextBatch(session: UUID, sequence: inout UInt64) throws -> Data? {
+        var data = Data()
+        var count = 0
+        var nextSequence = sequence
+        let encoder = JSONEncoder()
+        for item in items {
+            guard nextSequence < UInt64.max else {
+                if !data.isEmpty { break }
+                throw ControllerProtocolError.packet
+            }
+            let packet = ControllerPacket(
+                session: session, sequence: nextSequence + 1, kind: item.kind,
+                input: item.input, state: item.state)
+            let frame = try encoder.encode(packet)
+            guard frame.count <= ControllerFrameDecoder.maximumBytes else { throw ControllerProtocolError.frame }
+            // A maximum-size frame needs one more byte for its newline.
+            if data.count + frame.count + 1 > ControllerFrameDecoder.maximumBytes + 1 { break }
+            data.append(frame)
+            data.append(10)
+            count += 1
+            nextSequence += 1
+        }
+        guard count > 0 else { return nil }
+        items.removeFirst(count)
+        sequence = nextSequence
+        return data
+    }
 }
 
 private func controllerParameters() -> NWParameters {
@@ -314,20 +342,15 @@ private final class ControllerChannel {
     }
 
     private func pump() {
-        guard !closed, !sending, let session, let item = outbox.pop() else { return }
-        guard sequence < UInt64.max else {
+        guard !closed, !sending, let session else { return }
+        let data: Data
+        do {
+            guard let batch = try outbox.nextBatch(session: session, sequence: &sequence) else { return }
+            data = batch
+        } catch {
             close()
             return
         }
-        sequence += 1
-        let packet = ControllerPacket(
-            session: session, sequence: sequence, kind: item.kind,
-            input: item.input, state: item.state)
-        guard var data = try? JSONEncoder().encode(packet), data.count <= ControllerFrameDecoder.maximumBytes else {
-            close()
-            return
-        }
-        data.append(10)
         sending = true
         connection.send(
             content: data,

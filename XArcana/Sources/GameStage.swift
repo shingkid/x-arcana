@@ -108,10 +108,11 @@ final class GameStage: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        renderView.frame = bounds
+        if renderView.frame != bounds { renderView.frame = bounds }
         // Bound the drawable to 1080p, including Retina Mac windows.
         let scale = min(window?.screen.scale ?? 1, 1920 / max(1, bounds.width), 1080 / max(1, bounds.height))
-        renderView.contentScaleFactor = max(0.5, scale)
+        let renderScale = max(0.5, scale)
+        if renderView.contentScaleFactor != renderScale { renderView.contentScaleFactor = renderScale }
         wand.updateViewport(size: bounds.size)
         let side = min(bounds.width, bounds.height) * 0.82
         runeTrail.bounds.size = CGSize(width: side, height: side)
@@ -252,17 +253,37 @@ final class GameStage: UIView {
         setNeedsLayout()
     }
 
+    func projectRuneAnchor(_ anchor: SIMD3<Float>) -> CGPoint? {
+        let size = bounds.size
+        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0,
+            anchor.x.isFinite, anchor.y.isFinite, anchor.z.isFinite,
+            let camera = room.camera.camera
+        else { return nil }
+        // Use the current input pose without waiting for SceneKit's renderer lock.
+        let cameraPoint = simd_inverse(room.camera.simdWorldTransform) * SIMD4(anchor, 1)
+        // Camera-space depth also works when the renderer uses reverse Z.
+        let depth = Double(-cameraPoint.z)
+        guard depth > camera.zNear, depth < camera.zFar else { return nil }
+        let projection = simd_float4x4(camera.projectionTransform(withViewportSize: size))
+        let clip = projection * cameraPoint
+        guard clip.x.isFinite, clip.y.isFinite, clip.z.isFinite, clip.w.isFinite, clip.w > 0 else { return nil }
+        let point = CGPoint(
+            x: (CGFloat(clip.x / clip.w) + 1) * size.width / 2,
+            y: (1 - CGFloat(clip.y / clip.w)) * size.height / 2)
+        guard point.x.isFinite, point.y.isFinite else { return nil }
+        return point
+    }
+
     func showRune(points: [CGPoint], at anchor: SIMD3<Float>?) {
         guard let anchor, !points.isEmpty else {
             if !runeTrail.isHidden { runeTrail.show(points: [], active: false) }
             return
         }
-        let projected = renderView.projectPoint(SCNVector3(anchor))
-        guard projected.z > 0, projected.z < 1 else {
+        guard let projected = projectRuneAnchor(anchor) else {
             runeTrail.show(points: [], active: false)
             return
         }
-        runeTrail.center = CGPoint(x: CGFloat(projected.x), y: CGFloat(projected.y))
+        runeTrail.center = projected
         runeTrail.show(points: points, active: true)
         if let last = points.last {
             let side = runeTrail.bounds.width

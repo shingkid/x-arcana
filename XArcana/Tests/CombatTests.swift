@@ -19,9 +19,9 @@ final class CombatTests: XCTestCase {
         XCTAssertEqual(combat.pendingSpawns, 0)
         XCTAssertTrue(enemies.allSatisfy { $0.kind == .zombie && $0.health == 2 })
         XCTAssertGreaterThan(Set(enemies.map(\.appearanceVariant)).count, 1)
-        for (index, node) in enemies.enumerated() {
-            let identity = Combat.identities[index]
-            XCTAssertEqual(node.identityID, identity.id)
+        XCTAssertEqual(Set(enemies.map(\.identityID)).count, enemies.count)
+        for node in enemies {
+            let identity = try XCTUnwrap(Combat.identities.first { $0.id == node.identityID })
             XCTAssertEqual(node.identityName, identity.name)
             XCTAssertNotNil(node.childNode(withName: "Face.\(identity.id)", recursively: true))
             XCTAssertNotNil(node.childNode(withName: "Name.\(identity.id)", recursively: true))
@@ -30,6 +30,39 @@ final class CombatTests: XCTestCase {
         let names = enemies.map(\.name)
         _ = advance(combat, from: time, seconds: 1)
         XCTAssertEqual(enemies.map(\.name), names)
+    }
+
+    func testZombieIdentityDeckUsesTheWholeRosterAcrossStagesBeforeRefilling() throws {
+        let (scene, combat) = makeEncounter(cameraHeight: 6)
+        var time = 0.0
+        var identities: [String] = []
+        var statuses: [String] = []
+        combat.onStatus = { statuses.append($0) }
+        for stage in 1...6 {
+            XCTAssertEqual(combat.wave, stage)
+            time = advance(combat, from: time, seconds: Combat.spawnInterval(for: stage) * 7 + 0.2)
+            let zombies = combatants(in: scene)
+            XCTAssertEqual(zombies.count, 8)
+            identities.append(contentsOf: zombies.map(\.identityID))
+            if stage == 6 { break }
+            for zombie in zombies {
+                for _ in 0..<2 {
+                    positionForArrow(zombie, in: scene)
+                    XCTAssertTrue(combat.shoot(toward: center(zombie)))
+                    time = advance(combat, from: time, seconds: 0.6)
+                }
+                XCTAssertTrue(zombie.isDefeated)
+            }
+            XCTAssertEqual(combat.remaining, 0)
+            time = advance(combat, from: time, seconds: Combat.waveBreakDuration + 0.1)
+        }
+        let rosterIDs = Set(Combat.identities.map(\.id))
+        XCTAssertEqual(identities.count, 48)
+        XCTAssertEqual(Set(identities.prefix(rosterIDs.count)), rosterIDs)
+        let refilled = identities.dropFirst(rosterIDs.count)
+        XCTAssertEqual(Set(refilled).count, refilled.count)
+        XCTAssertTrue(Set(refilled).isSubset(of: rosterIDs))
+        XCTAssertTrue(statuses.contains("Level cleared. The next level starts in five seconds."))
     }
 
     func testZombieUsesDetailedMeshAndMappedPhoto() throws {
@@ -1079,11 +1112,12 @@ final class CombatTests: XCTestCase {
         XCTAssertEqual(combat.runSnapshot.kills, 0, "This recovery trace must not include a stage refill.")
     }
 
-    func testSpawnIntervalsAcceleratePerLevelAndStopAtTwoSeconds() {
-        XCTAssertEqual(Combat.spawnInterval(for: 1), 8)
-        XCTAssertEqual(Combat.spawnInterval(for: 2), 7.2, accuracy: 0.000001)
-        XCTAssertEqual(Combat.spawnInterval(for: 3), 6.48, accuracy: 0.000001)
-        XCTAssertEqual(Combat.spawnInterval(for: 100), 2)
+    func testSpawnIntervalsAcceleratePerLevelAndStopAtOneSecond() {
+        XCTAssertEqual(Combat.spawnInterval(for: 1), 4)
+        XCTAssertEqual(Combat.spawnInterval(for: 2), 3.6, accuracy: 0.000001)
+        XCTAssertEqual(Combat.spawnInterval(for: 3), 3.24, accuracy: 0.000001)
+        XCTAssertEqual(Combat.spawnInterval(for: 100), 1)
+        XCTAssertEqual(Combat.waveBreakDuration, 5)
     }
 
     func testLevelTwoSwipeAndBiteRetainHalfDamageAgainstPlayerAndShield() throws {

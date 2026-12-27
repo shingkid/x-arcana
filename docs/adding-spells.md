@@ -94,10 +94,10 @@ The in-game spell guide omits Nyan, demon, Alan, and Albert.
 ## Preserve survival rules
 
 The level identifies the current stage, not XP progression.
-Each stage contains eight zombies with 2 HP each, spawning eight seconds apart at level 1.
-Each later level multiplies the interval by 0.9, with a two-second minimum.
+Each stage contains eight zombies with 2 HP each, spawning four seconds apart at level 1.
+Each later level multiplies the interval by 0.9, with a one-second minimum.
 Kills award 100 score each and do not award XP or advance the level.
-Clearing a stage awards 250 score and starts a twenty-second break.
+Clearing a stage awards 250 score and starts a five-second break.
 When the next stage begins, maximum HP and MP each increase by 10 and both resources refill completely.
 The run starts at 100 HP and 100 MP.
 Mana regenerates at 4 MP per simulation second after a two-second delay from spending.
@@ -198,5 +198,5 @@ Add one king every five levels after level 10.
 Up to three kings are active together; further kings wait in the spawn queue.
 King arrivals are at least four seconds apart, and the existing zombie spawn interval still applies.
 A level clears only after every live and queued enemy is defeated.
-The twenty-second break and full resource refill then lead into the next level.
+The five-second break and full resource refill then lead into the next level.
 Each resource maximum increases by 10 again after level 10: level 11 starts at 210 HP and MP.

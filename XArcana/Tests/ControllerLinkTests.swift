@@ -138,6 +138,103 @@ final class ControllerLinkTests: XCTestCase {
         XCTAssertEqual(outbox.items.count, ControllerOutbox.capacity)
     }
 
+    func testBatchesPreserveEveryStrokePacketAcrossByteLimits() throws {
+        let session = UUID()
+        var outbox = ControllerOutbox()
+        try outbox.append(.init(kind: .hello))
+        let stroke =
+            [WandInput(kind: .begin, gesture: 1, timestamp: 1, yaw: 0, pitch: 0)]
+            + (1...200).map {
+                WandInput(kind: .sample, gesture: 1, timestamp: 1 + Double($0) / 100, yaw: Float($0) / 100, pitch: 0)
+            }
+            + [WandInput(kind: .end, gesture: 1, timestamp: 4, yaw: 2, pitch: 0)]
+        for input in stroke { try outbox.append(.init(kind: .input, input: input)) }
+        var sequence: UInt64 = 0
+        var packetValidator = ControllerPacketValidator(session: session)
+        var inputValidator = ControllerInputValidator()
+        var decoder = ControllerFrameDecoder()
+        var received: [WandInput] = []
+        var batchCount = 0
+        while let batch = try outbox.nextBatch(session: session, sequence: &sequence) {
+            XCTAssertLessThanOrEqual(batch.count, ControllerFrameDecoder.maximumBytes + 1)
+            var packetCount = 0
+            for offset in stride(from: 0, to: batch.count, by: ControllerFrameDecoder.maximumBytes) {
+                let end = min(offset + ControllerFrameDecoder.maximumBytes, batch.count)
+                for frame in try decoder.append(batch.subdata(in: offset..<end)) {
+                    let packet = try JSONDecoder().decode(ControllerPacket.self, from: frame)
+                    try packetValidator.accept(packet)
+                    if let input = packet.input {
+                        try inputValidator.accept(input)
+                        received.append(input)
+                    }
+                    packetCount += 1
+                }
+            }
+            if batchCount == 0 { XCTAssertGreaterThan(packetCount, 1) }
+            batchCount += 1
+        }
+        XCTAssertGreaterThan(batchCount, 1)
+        XCTAssertEqual(received, stroke)
+        XCTAssertEqual(sequence, UInt64(stroke.count + 1))
+        XCTAssertTrue(outbox.items.isEmpty)
+        XCTAssertNil(inputValidator.activeGesture)
+    }
+
+    func testMaximumSizeFrameAndNextPacketStayInSeparateBatches() throws {
+        let session = UUID()
+        let empty = ControllerPacket(session: session, sequence: 1, kind: .state, state: HostState())
+        let padding = ControllerFrameDecoder.maximumBytes - (try JSONEncoder().encode(empty)).count
+        let state = HostState(status: String(repeating: "a", count: padding))
+        var outbox = ControllerOutbox()
+        try outbox.append(.init(kind: .state, state: state))
+        try outbox.append(.init(kind: .ping))
+        var sequence: UInt64 = 0
+        let first = try XCTUnwrap(outbox.nextBatch(session: session, sequence: &sequence))
+        XCTAssertEqual(first.count, ControllerFrameDecoder.maximumBytes + 1)
+        XCTAssertEqual(sequence, 1)
+        XCTAssertEqual(outbox.items.count, 1)
+        var decoder = ControllerFrameDecoder()
+        XCTAssertTrue(try decoder.append(Data(first.dropLast())).isEmpty)
+        let frames = try decoder.append(Data(first.suffix(1)))
+        XCTAssertEqual(frames.count, 1)
+        XCTAssertEqual(try JSONDecoder().decode(ControllerPacket.self, from: frames[0]).state, state)
+        let second = try XCTUnwrap(outbox.nextBatch(session: session, sequence: &sequence))
+        let nextFrames = try decoder.append(second)
+        XCTAssertEqual(nextFrames.count, 1)
+        let next = try JSONDecoder().decode(ControllerPacket.self, from: nextFrames[0])
+        XCTAssertEqual(next.kind, .ping)
+        XCTAssertEqual(next.sequence, 2)
+        XCTAssertTrue(outbox.items.isEmpty)
+        XCTAssertNil(try outbox.nextBatch(session: session, sequence: &sequence))
+    }
+
+    func testBatchEncodingFailuresDoNotCommitOrRemovePackets() throws {
+        for item in [
+            ControllerOutbox.Item(
+                kind: .state,
+                state: HostState(status: String(repeating: "a", count: ControllerFrameDecoder.maximumBytes))),
+            ControllerOutbox.Item(kind: .input, input: WandInput(kind: .sample, yaw: .nan, pitch: 0)),
+        ] {
+            var outbox = ControllerOutbox()
+            try outbox.append(.init(kind: .ping))
+            try outbox.append(item)
+            var sequence: UInt64 = 7
+            XCTAssertThrowsError(try outbox.nextBatch(session: UUID(), sequence: &sequence))
+            XCTAssertEqual(outbox.items.count, 2)
+            XCTAssertEqual(sequence, 7)
+        }
+        var outbox = ControllerOutbox()
+        try outbox.append(.init(kind: .ping))
+        try outbox.append(.init(kind: .ping))
+        var sequence = UInt64.max - 1
+        XCTAssertNotNil(try outbox.nextBatch(session: UUID(), sequence: &sequence))
+        XCTAssertEqual(sequence, UInt64.max)
+        XCTAssertEqual(outbox.items.count, 1)
+        XCTAssertThrowsError(try outbox.nextBatch(session: UUID(), sequence: &sequence))
+        XCTAssertEqual(outbox.items.count, 1)
+        XCTAssertEqual(sequence, UInt64.max)
+    }
+
     func testFinalAnglesAndHostStateRoundTrip() throws {
         let packet = ControllerPacket(
             session: UUID(), sequence: 5, kind: .input,
@@ -217,6 +314,45 @@ final class ControllerLinkTests: XCTestCase {
         ]
         for input in ordered { try outbox.append(.init(kind: .input, input: input)) }
         XCTAssertEqual(outbox.items.compactMap(\.input), ordered)
+    }
+
+    @MainActor
+    func testLoopbackDeliversBurstWithoutLosingHeldSamplesOrRelease() async throws {
+        let server = ControllerServer()
+        let client = ControllerClient()
+        defer {
+            client.stop()
+            server.stop()
+        }
+        server.start()
+        for _ in 0..<100 where server.port == nil { try await Task.sleep(nanoseconds: 20_000_000) }
+        let port = try XCTUnwrap(server.port, "Listener did not become ready")
+        let connected = expectation(description: "Handshake")
+        var isConnected = false
+        client.onConnection = { ready, _ in
+            isConnected = ready
+            if ready { connected.fulfill() }
+        }
+        client.connect(to: .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!))
+        await fulfillment(of: [connected], timeout: 5)
+        guard isConnected else { return }
+        let stroke =
+            [WandInput(kind: .begin, gesture: 1, timestamp: 1, yaw: 0, pitch: 0)]
+            + (1...200).map {
+                WandInput(kind: .sample, gesture: 1, timestamp: 1 + Double($0) / 100, yaw: Float($0) / 100, pitch: 0)
+            }
+            + [WandInput(kind: .end, gesture: 1, timestamp: 4, yaw: 2, pitch: 0)]
+        let received = expectation(description: "Complete burst")
+        received.expectedFulfillmentCount = stroke.count
+        var inputs: [WandInput] = []
+        server.onInput = { input in
+            inputs.append(input)
+            received.fulfill()
+        }
+        // This synchronous burst queues held samples before the first send callback.
+        for input in stroke { XCTAssertTrue(client.send(input)) }
+        await fulfillment(of: [received], timeout: 5)
+        XCTAssertEqual(inputs, stroke)
     }
 
     @MainActor

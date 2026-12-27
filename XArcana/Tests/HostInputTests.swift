@@ -381,7 +381,10 @@ final class HostInputTests: XCTestCase {
         XCTAssertEqual(game.runSnapshot.xp, 0)
         XCTAssertTrue(banner.accessibilityLabel?.hasPrefix("Level 1 cleared!") == true)
         game.stage.advanceAnnouncements(deltaTime: 3.1)
-        for frame in 543...950 { game.combat.update(at: castTime + Double(frame) * 0.05) }
+        for frame in 543...950 {
+            game.combat.update(at: castTime + Double(frame) * 0.05)
+            if game.runSnapshot.wave == 2 { break }
+        }
         XCTAssertEqual(game.runSnapshot.level, 2)
         XCTAssertEqual(game.runSnapshot.wave, 2)
         XCTAssertEqual(game.runSnapshot.health, Double(game.runSnapshot.maxHealth))

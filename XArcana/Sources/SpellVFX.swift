@@ -21,7 +21,7 @@ enum SpellVFX {
         let effects: [String: Description]
     }
     private struct Atlas {
-        let image: UIImage
+        let material: SCNMaterial
         let transforms: [SCNMatrix4]
         let aspect: CGFloat
     }
@@ -55,21 +55,9 @@ enum SpellVFX {
         let width = atlas.aspect >= 1 ? size : size * atlas.aspect
         let height = atlas.aspect >= 1 ? size / atlas.aspect : size
         let geometry = SCNPlane(width: width, height: height)
-        let material = SCNMaterial()
-        material.lightingModel = .constant
-        material.diffuse.contents = atlas.image
+        let material = atlas.material.copy() as! SCNMaterial
         material.diffuse.contentsTransform = atlas.transforms[0]
-        material.diffuse.minificationFilter = .linear
-        material.diffuse.magnificationFilter = .linear
-        material.diffuse.mipFilter = .none
-        material.diffuse.wrapS = .clamp
-        material.diffuse.wrapT = .clamp
         material.multiply.contents = tint
-        material.blendMode = .add
-        material.transparencyMode = .aOne
-        material.isDoubleSided = true
-        material.writesToDepthBuffer = false
-        material.readsFromDepthBuffer = true
         geometry.materials = [material]
         let node = SCNNode(geometry: geometry)
         node.name = "SpellVFX.\(effect.rawValue)"
@@ -117,8 +105,22 @@ enum SpellVFX {
             matrix.columns.3.y = 1 - Float(y + description.frameHeight) / Float(description.atlasHeight)
             return SCNMatrix4(matrix)
         }
+        // Assign the atlas once; each card keeps its own frame and tint through a material copy.
+        let material = SCNMaterial()
+        material.lightingModel = .constant
+        material.diffuse.contents = image
+        material.diffuse.minificationFilter = .linear
+        material.diffuse.magnificationFilter = .linear
+        material.diffuse.mipFilter = .none
+        material.diffuse.wrapS = .clamp
+        material.diffuse.wrapT = .clamp
+        material.blendMode = .add
+        material.transparencyMode = .aOne
+        material.isDoubleSided = true
+        material.writesToDepthBuffer = false
+        material.readsFromDepthBuffer = true
         let result = Atlas(
-            image: image, transforms: transforms,
+            material: material, transforms: transforms,
             aspect: CGFloat(description.frameWidth) / CGFloat(description.frameHeight))
         atlases[effect] = result
         return result

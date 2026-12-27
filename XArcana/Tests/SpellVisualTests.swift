@@ -41,8 +41,12 @@ final class SpellVisualTests: XCTestCase {
 
     func testDevilWingsKeepWeightedBodyAndSmallIndependentArticulation() throws {
         let room = GameWorld()
-        let demon = try XCTUnwrap(
-            RuneEffects.summon(in: room.scene, at: SIMD3(0, 0, -2), facing: room.camera.simdWorldPosition))
+        // Finalize procedural geometry before inspecting its tessellation.
+        SCNTransaction.begin()
+        SCNTransaction.disableActions = true
+        let summoned = RuneEffects.summon(in: room.scene, at: SIMD3(0, 0, -2), facing: room.camera.simdWorldPosition)
+        SCNTransaction.commit()
+        let demon = try XCTUnwrap(summoned)
         let body = try XCTUnwrap(demon.childNode(withName: "DemonSculpture", recursively: true))
         let chest = try XCTUnwrap(CharacterAnimation.attachment("chest", on: demon))
         var weightedVertices = 0

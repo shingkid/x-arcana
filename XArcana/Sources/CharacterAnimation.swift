@@ -154,8 +154,10 @@ enum CharacterAnimation {
         let first = Int(frame)
         let next = min(first + 1, frames.count - 1)
         let t = frame - Float(first)
-        SCNTransaction.begin()
+        // Batch pose writes in the caller's transaction without flushing the renderer for each actor.
+        let previousDisableActions = SCNTransaction.disableActions
         SCNTransaction.disableActions = true
+        defer { SCNTransaction.disableActions = previousDisableActions }
         for (index, bone) in bones.enumerated() {
             guard let bone, index < frames[first].count, index < frames[next].count else { continue }
             let a = frames[first][index]
@@ -167,7 +169,6 @@ enum CharacterAnimation {
                 simd_quatf(ix: b[3], iy: b[4], iz: b[5], r: b[6]), t)
             bone.simdScale = SIMD3(a[7], a[8], a[9]) * (1 - t) + SIMD3(b[7], b[8], b[9]) * t
         }
-        SCNTransaction.commit()
     }
 
     private static func matrix(_ values: [Float]) -> SCNMatrix4 {

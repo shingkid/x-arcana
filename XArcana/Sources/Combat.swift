@@ -22,13 +22,13 @@ final class Combat {
             zombies: min(8, max(0, level - demonBossLevel) * 2),
             demonKings: 1 + (level - demonBossLevel) / 5)
     }
-    static let spawnInterval: TimeInterval = 8
+    static let spawnInterval: TimeInterval = 4
     static func spawnInterval(for level: Int) -> TimeInterval {
-        max(2, spawnInterval * pow(0.9, Double(max(0, level - 1))))
+        max(1, spawnInterval * pow(0.9, Double(max(0, level - 1))))
     }
     static func zombieDamage(for level: Int) -> Double { 1 + 0.5 * Double(max(0, level - 1)) }
     static let bowReloadDuration: TimeInterval = 0.5
-    static let waveBreakDuration: TimeInterval = 20
+    static let waveBreakDuration: TimeInterval = 5
 
     enum Event: Equatable {
         case waveCleared(Int)
@@ -166,6 +166,7 @@ final class Combat {
     private let environment: EnvironmentDefinition
     private let root = SCNNode()
     private var enemies: [Enemy] = []
+    private var zombieIdentityDeck: [Identity] = []
     private var projectiles: [Projectile] = []
     private var lastTime: TimeInterval?
     private var elapsed: TimeInterval = 0
@@ -255,6 +256,7 @@ final class Combat {
         allies.reset()
         for child in root.childNodes { child.removeFromParentNode() }
         enemies.removeAll()
+        zombieIdentityDeck.removeAll()
         projectiles.removeAll()
         shieldNode = nil
         run.restart(hasStarted: false)
@@ -1206,7 +1208,7 @@ final class Combat {
         nextWave = elapsed + Self.waveBreakDuration
         onEvent?(.waveCleared(wave))
         onChange?()
-        onStatus?("Level cleared. The next level starts in twenty seconds.")
+        onStatus?("Level cleared. The next level starts in five seconds.")
         return true
     }
 
@@ -1224,11 +1226,15 @@ final class Combat {
     private func spawnNextZombie() {
         guard pendingZombieSpawns > 0, remainingZombies < Self.maxActiveZombies else { return }
         let positions = environment.enemySpawns
-        let roster = Self.identities.isEmpty ? [Identity(id: "unknown", name: "Lost soul", image: "")] : Self.identities
+        if zombieIdentityDeck.isEmpty {
+            let roster =
+                Self.identities.isEmpty ? [Identity(id: "unknown", name: "Lost soul", image: "")] : Self.identities
+            zombieIdentityDeck = roster.shuffled()
+        }
         let index = spawnedZombiesThisWave
         let point = positions[index % positions.count]
         let kind: Kind = .zombie
-        let identity = roster[((wave - 1) * positions.count + index) % roster.count]
+        let identity = zombieIdentityDeck.removeLast()
         let body = ZombieAppearance.make(identity: identity, index: index)
         if let model = body.childNode(withName: "Office zombie", recursively: true) {
             let pose = SCNNode()

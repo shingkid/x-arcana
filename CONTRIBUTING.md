@@ -50,6 +50,27 @@ The old-asset comparison is optional and needs a separate baseline app bundle.
 It does not compare the complete previous runtime.
 Investigate sustained frame rates below 55 FPS in the 60-FPS mode.
 
+For delayed drawing or spells, measure the control path with the game window visible:
+
+```sh
+Tools/build.sh input-performance
+```
+
+The benchmark sends 60 input samples per second through the real controller transport for 30 seconds.
+It measures main-thread scheduling, host input handling, and state updates during enemy spawns and rune drawing.
+Run the Albert variant in a separate process to compare its cost:
+
+```sh
+XARCANA_INPUT_VARIANT=albert Tools/build.sh input-performance
+```
+
+The result bundle contains packet timings, early and late latency summaries, and summon timings.
+Continuous idle samples can coalesce under backpressure.
+Drawing boundaries and cast feedback must remain complete.
+This local TCP test excludes physical Wi-Fi and iPhone sensor, speech, and display costs.
+It uses the test host's bundled artwork.
+Keep private asset overlays outside public Git history.
+
 ## Assets and review
 
 Use the exporters to update generated assets and manifests together.

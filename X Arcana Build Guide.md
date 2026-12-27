@@ -117,10 +117,10 @@ Fireball shares 5 damage across the blast with more damage near its centre.
 Fractional zombie health is retained after a blast.
 Shield HP absorbs incoming damage before player HP and does not expire with time.
 Casting an active shield again costs no mana and does not refill it.
-Spawns start eight seconds apart, up to eight per stage.
-Each level makes the interval 10% shorter, with a two-second minimum.
+Spawns start four seconds apart, up to eight per stage.
+Each level makes the interval 10% shorter, with a one-second minimum.
 Each kill earns 100 score.
-Clearing a stage earns 250 score and starts a twenty-second break.
+Clearing a stage earns 250 score and starts a five-second break.
 The next level begins when that break ends.
 Nyan transforms only the living zombies on the field into harmless cats.
 Each cat wanders independently in random directions across the view, with a pixel-art body and rainbow trail.
@@ -199,5 +199,5 @@ Add one king every five levels after level 10.
 Up to three kings are active together; further kings wait in the spawn queue.
 King arrivals are at least four seconds apart, and the existing zombie spawn interval still applies.
 A level clears only after every live and queued enemy is defeated.
-The twenty-second break and full resource refill then lead into the next level.
+The five-second break and full resource refill then lead into the next level.
 Each resource maximum increases by 10 again after level 10: level 11 starts at 210 HP and MP.

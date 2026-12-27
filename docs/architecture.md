@@ -41,13 +41,20 @@ flowchart LR
 
 Damage occurs at simulation contact time after a reach check.
 Animations never independently decide damage.
+Bone sampling uses the current SceneKit transaction instead of forcing a renderer commit for each actor.
+The drawing overlay projects its world anchor with the camera matrix and viewport, without a renderer query for each input sample.
+Layout changes the renderer size and scale only when their values change.
+Spell cards copy a prepared atlas material so each card has independent playback and tint while sharing the prepared image resource.
 The controller cannot set health, mana, score, or enemy state.
+Controller transport drains queued packets in bounded batches while preserving packet order and every held drawing sample.
 Reconnection resumes the same run and cancels stale held gestures.
 Game-over stops combat while head tracking continues.
 Each zombie awards 100 score once and does not grant XP.
-A stage contains eight zombies with 2 HP each, spawning eight seconds apart at level 1.
-Each later level multiplies the interval by 0.9, with a two-second minimum.
-Clearing a stage awards 250 score and starts a twenty-second break.
+A stage contains eight zombies with 2 HP each, spawning four seconds apart at level 1.
+Each later level multiplies the interval by 0.9, with a one-second minimum.
+Each run uses a shuffled roster of zombie identities.
+The game uses every identity once before reshuffling the roster.
+Clearing a stage awards 250 score and starts a five-second break.
 The level counts stages, starting at level 1.
 At the beginning of each subsequent stage, both resource maximums increase by 10 and HP and MP refill completely.
 Clearing the stage does not trigger that refill.
@@ -189,5 +196,5 @@ Add one king every five levels after level 10.
 Up to three kings are active together; further kings wait in the spawn queue.
 King arrivals are at least four seconds apart, and the existing zombie spawn interval still applies.
 A level clears only after every live and queued enemy is defeated.
-The twenty-second break and full resource refill then lead into the next level.
+The five-second break and full resource refill then lead into the next level.
 Each resource maximum increases by 10 again after level 10: level 11 starts at 210 HP and MP.

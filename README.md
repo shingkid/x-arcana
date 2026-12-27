@@ -46,14 +46,16 @@ This tracks the phone's position, not the glasses, and can also be previewed on 
 
 Start with 100 HP and 100 MP.
 Each level is one stage of eight zombies with 2 HP each.
-Spawns start eight seconds apart and become 10% faster each level, down to two seconds apart.
+Zombie identities come from a shuffled roster.
+The game uses every identity once before reshuffling the roster.
+Spawns start four seconds apart and become 10% faster each level, down to one second apart.
 Zombie hits start at 1 damage and increase by 0.5 each level.
 The bow reloads in 0.5 seconds and uses tighter hitboxes and less aim assistance.
 The demon requires a star, drains 20 MP per second, and vanishes after five seconds or when mana runs out.
 Nyan requires 20 defeats before each use, including the first.
 It transforms only zombies on the field; queued zombies wait until the curse ends.
 Each kill earns 100 score, and clearing the stage earns another 250.
-After a twenty-second break, the next stage begins and adds 10 maximum HP and MP, then fully refills both.
+After a five-second break, the next stage starts and adds 10 maximum HP and MP, then fully refills both.
 Kills do not grant XP or increase the level.
 Restart returns to setup at level 1 and keeps best records.
 Reset scores clears current and saved scorekeeping after confirmation.
@@ -122,5 +124,5 @@ Add one king every five levels after level 10.
 Up to three kings are active together; further kings wait in the spawn queue.
 King arrivals are at least four seconds apart, and the existing zombie spawn interval still applies.
 A level clears only after every live and queued enemy is defeated.
-The twenty-second break and full resource refill then lead into the next level.
+The five-second break and full resource refill then lead into the next level.
 Each resource maximum increases by 10 again after level 10: level 11 starts at 210 HP and MP.
